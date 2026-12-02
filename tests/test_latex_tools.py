@@ -9,7 +9,7 @@ needing a TeX distribution.
 
 Run with the project venv::
 
-    .venv/Scripts/python.exe -m unittest discover -s latex/tools/tests -v
+    .venv/Scripts/python.exe -m unittest discover -s tests -v
 
 The tests are plain ``unittest`` so no third-party test runner is required;
 they are also discoverable by pytest if it is added later.
@@ -25,7 +25,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-TOOLS_DIR = Path(__file__).resolve().parent.parent
+TOOLS_DIR = Path(__file__).resolve().parent.parent / "latex" / "tools"
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 

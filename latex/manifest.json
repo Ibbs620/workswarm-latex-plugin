@@ -1,0 +1,82 @@
+{
+  "version": "1.0.0",
+  "package_type": "plugin",
+  "id": "latex",
+  "name": "LaTeX Document Generator",
+  "description": "Create LaTeX documents from scratch or from a template, build BibTeX bibliographies and figures, and compile them to PDF with a local MiKTeX installation.",
+  "display_name": {
+    "en": "LaTeX Document Generator",
+    "zh": "LaTeX 文档生成器"
+  },
+  "display_description": {
+    "en": "Create or fill in LaTeX documents, build BibTeX bibliographies and figures, and compile them to PDF with MiKTeX.",
+    "zh": "创建或填充 LaTeX 文档，生成 BibTeX 参考文献与图表，用 MiKTeX 编译 PDF。"
+  },
+  "category": "Design",
+  "source": "local",
+  "avatar": "avatars/avatar.png",
+  "default_init_input": {
+    "zh": "从零创建一份 LaTeX 文档并编译成 PDF",
+    "en": "Create a LaTeX document from scratch and compile it to PDF"
+  },
+  "tags": [
+    {
+      "en": "LaTeX",
+      "zh": "LaTeX"
+    },
+    {
+      "en": "PDF",
+      "zh": "PDF"
+    },
+    {
+      "en": "Documents",
+      "zh": "文档"
+    }
+  ],
+  "quick_inputs": [
+    {
+      "zh": "从零创建一份 LaTeX 文档并编译成 PDF",
+      "en": "Create a LaTeX document from scratch and compile it to PDF"
+    },
+    {
+      "zh": "用我的内容填充 LaTeX 模板，并添加 BibTeX 参考文献和图表",
+      "en": "Fill in a LaTeX template with my content and add a BibTeX bibliography and figures"
+    },
+    {
+      "zh": "列出本机已安装的 LaTeX 包，然后编译我的 .tex 文件",
+      "en": "List the installed LaTeX packages, then compile my .tex file"
+    }
+  ],
+  "skills": [
+    {
+      "dir": "./skills/latex-document-generator ",
+      "mode": "all"
+    }
+  ],
+  "tools": [
+    {
+      "file": "tools/latex_compile_tool.py",
+      "class": "LatexCompileTool",
+      "display_name": {
+        "en": "Compile LaTeX",
+        "zh": "编译 LaTeX"
+      },
+      "display_description": {
+        "en": "Compile a .tex document into a PDF using MiKTeX.",
+        "zh": "使用 MiKTeX 将 .tex 文档编译成 PDF。"
+      }
+    },
+    {
+      "file": "tools/latex_list_packages_tool.py",
+      "class": "LatexListPackagesTool",
+      "display_name": {
+        "en": "List LaTeX packages",
+        "zh": "列出 LaTeX 包"
+      },
+      "display_description": {
+        "en": "List the LaTeX packages installed in the local MiKTeX distribution.",
+        "zh": "列出本地 MiKTeX 发行版中已安装的 LaTeX 包。"
+      }
+    }
+  ]
+}

@@ -14,6 +14,10 @@ class LatexListPackagesTool(Tool):
                 name="latex_list_packages",
                 id="latex_list_packages",
                 description="List all installed LaTeX packages and their versions.",
+                input_params={
+                    "type": "object",
+                    "properties": {},
+                },
             )
         )
 

@@ -53,7 +53,7 @@ class LatexCompileTool(Tool):
 
         source = Path(document).expanduser()
         if not source.is_absolute():
-            source = (Path.cwd() / source).resolve()
+            source = source.resolve()
 
         if source.suffix.lower() != ".tex":
             return {
