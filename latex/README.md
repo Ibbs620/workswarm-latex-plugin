@@ -1,8 +1,8 @@
 # LaTeX plugin
 
 The `latex/` package is a WorkSwarm plugin that lets agents author LaTeX
-documents and compile them to PDF. It pairs a single skill with two tools that
-wrap a local [MiKTeX](https://miktex.org/download) installation.
+documents and compile them to PDF. It pairs a single skill with three tools
+that wrap a local [MiKTeX](https://miktex.org/download) installation.
 
 ## Contents
 
@@ -14,6 +14,7 @@ latex/
 │       └── SKILL.md               # agent workflow for producing documents
 └── tools/
     ├── latex_compile_tool.py      # latex_compile: .tex -> .pdf
+    ├── bibtex_compile_tool.py     # bibtex_compile: .aux -> .bbl
     └── latex_list_packages_tool.py# latex_list_packages: list installed packages
 ```
 
@@ -31,7 +32,8 @@ document. It walks the agent through:
    `figures/`).
 3. Writing content from scratch or filling in a user-provided template.
 4. Building a BibTeX bibliography (`refs.bib`, `\bibliography`, the
-   `pdflatex` → `bibtex` → `pdflatex` → `pdflatex` sequence).
+   `latex_compile` → `bibtex_compile` → `latex_compile` → `latex_compile`
+   sequence).
 5. Adding figures, charts, and images (user-provided or agent-generated).
 6. Compiling with `latex_compile`.
 7. Verifying the result and reporting the output paths.
@@ -43,7 +45,7 @@ only those packages.
 
 ## Tools
 
-Both tools are `openjiuwen` `Tool` subclasses
+All three tools are `openjiuwen` `Tool` subclasses
 (`openjiuwen.core.foundation.tool`). Each implements `invoke()` and `stream()`
 and never raises for expected failures — it returns a `success: false` result
 with an `error_code` instead.
@@ -91,8 +93,49 @@ with a 300-second timeout, then checks that the sibling `.pdf` exists.
 (non-zero exit or no PDF produced).
 
 The tool runs `pdflatex` **once**. Callers that need cross-references,
-a table of contents, or a bibliography must run it again (and run `bibtex`
-between passes) themselves.
+a table of contents, or a bibliography must run it again (and run
+`bibtex_compile` between passes) themselves.
+
+### `bibtex_compile`
+
+Run BibTeX for a document and return the generated `.bbl` bibliography path.
+
+**Inputs**
+
+| Name | Type | Required | Description |
+| --- | --- | --- | --- |
+| `document` | string | yes | Path to the main `.tex` file (the one that declares `\bibliography{...}`). A `~` is expanded; relative paths resolve against the process working directory. Must end in `.tex`. Its `.aux` file, written by a previous `latex_compile` run, must already exist. |
+
+The tool runs `bibtex <jobname>` (the `.tex` filename without its extension) in
+the document's directory with a 300-second timeout, then checks that the sibling
+`.bbl` exists. It never passes `pdflatex`-specific flags to `bibtex`.
+
+**Result**
+
+```json
+// success
+{
+  "success": true,
+  "bbl_path": "/abs/path/main.bbl",
+  "document": "/abs/path/main.tex",
+  "output": "...bibtex output..."
+}
+
+// failure
+{
+  "success": false,
+  "error_code": "COMPILATION_FAILED",
+  "error": "I couldn't open database file refs.bib",
+  "output": "...bibtex output...",
+  "bbl_path": null
+}
+```
+
+**Error codes:** `INVALID_DOCUMENT` (missing/empty/non-string path, or not a
+`.tex`), `DOCUMENT_NOT_FOUND`, `AUX_NOT_FOUND` (run `latex_compile` first),
+`MIKTEX_NOT_FOUND` (`bibtex` and `miktex-bibtex` both absent from `PATH`),
+`COMPILATION_TIMEOUT` (300 s), `BIBTEX_EXECUTION_FAILED` (could not spawn the
+process), `COMPILATION_FAILED` (non-zero exit or no `.bbl` produced).
 
 ### `latex_list_packages`
 

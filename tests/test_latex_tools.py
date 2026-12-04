@@ -1,6 +1,7 @@
 """Tests for the LaTeX plugin tools.
 
-Covers ``latex_compile_tool.py`` and ``latex_list_packages_tool.py``.
+Covers ``latex_compile_tool.py``, ``latex_list_packages_tool.py``, and
+``bibtex_compile_tool.py``.
 
 The tools shell out to MiKTeX/``pdflatex``. MiKTeX is not assumed to be
 installed, so the subprocess boundary (``shutil.which`` and
@@ -29,6 +30,7 @@ TOOLS_DIR = Path(__file__).resolve().parent.parent / "latex" / "tools"
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
+import bibtex_compile_tool as bibtex_mod  # noqa: E402
 import latex_compile_tool as compile_mod  # noqa: E402
 import latex_list_packages_tool as list_mod  # noqa: E402
 
@@ -41,6 +43,12 @@ def completed(returncode=0, stdout="", stderr=""):
 
 def invoke(tool, inputs):
     return asyncio.run(tool.invoke(inputs))
+
+
+def write_bbl_and_succeed(command, **kwargs):
+    """Fake bibtex run: create the expected .bbl, then report success."""
+    (Path(kwargs["cwd"]) / (command[-1] + ".bbl")).write_text("x", encoding="utf-8")
+    return completed(0)
 
 
 class ToolCardTests(unittest.TestCase):
@@ -56,6 +64,14 @@ class ToolCardTests(unittest.TestCase):
         self.assertEqual(card.name, "latex_list_packages")
         self.assertEqual(card.id, "latex_list_packages")
         self.assertIn("packages", card.description.lower())
+
+    def test_bibtex_card_metadata(self):
+        card = bibtex_mod.BibtexCompileTool().card
+        self.assertEqual(card.name, "bibtex_compile")
+        self.assertEqual(card.id, "bibtex_compile")
+        self.assertIn("document", card.input_params["properties"])
+        self.assertEqual(card.input_params["required"], ["document"])
+        self.assertIn("bibtex", card.description.lower())
 
 
 class LatexCompileToolTests(unittest.TestCase):
@@ -364,6 +380,186 @@ class LatexListPackagesToolTests(unittest.TestCase):
         chunks = asyncio.run(collect())
         self.assertEqual(len(chunks), 1)
         self.assertEqual(chunks[0]["packages"], ["a", "b"])
+
+
+class BibtexCompileToolTests(unittest.TestCase):
+    def setUp(self):
+        self.tool = bibtex_mod.BibtexCompileTool()
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _make_main(self, name="main.tex", with_aux=True):
+        tex = self.tmp / name
+        tex.write_text(
+            "\\documentclass{article}\n\\begin{document}"
+            "\\bibliography{refs}\\end{document}",
+            encoding="utf-8",
+        )
+        if with_aux:
+            tex.with_suffix(".aux").write_text(
+                "\\citation{smith2023graph}\n\\bibdata{refs}\n", encoding="utf-8"
+            )
+        return tex
+
+    # --- input validation -------------------------------------------------
+
+    def test_missing_document_is_invalid(self):
+        self.assertEqual(invoke(self.tool, {})["error_code"], "INVALID_DOCUMENT")
+
+    def test_empty_document_is_invalid(self):
+        self.assertEqual(
+            invoke(self.tool, {"document": "   "})["error_code"], "INVALID_DOCUMENT"
+        )
+
+    def test_non_string_document_is_invalid(self):
+        self.assertEqual(
+            invoke(self.tool, {"document": 7})["error_code"], "INVALID_DOCUMENT"
+        )
+
+    def test_bib_file_is_rejected_with_guidance(self):
+        bib = self.tmp / "refs.bib"
+        bib.write_text("@article{smith2023graph, title={A Graph Method}}", encoding="utf-8")
+        result = invoke(self.tool, {"document": str(bib)})
+        self.assertEqual(result["error_code"], "INVALID_DOCUMENT")
+        self.assertIn(".tex", result["error"])
+
+    def test_missing_file_is_not_found(self):
+        result = invoke(self.tool, {"document": str(self.tmp / "missing.tex")})
+        self.assertEqual(result["error_code"], "DOCUMENT_NOT_FOUND")
+
+    def test_missing_aux_is_reported_before_running_bibtex(self):
+        tex = self._make_main(with_aux=False)
+        with mock.patch.object(bibtex_mod.subprocess, "run") as run:
+            result = invoke(self.tool, {"document": str(tex)})
+        self.assertEqual(result["error_code"], "AUX_NOT_FOUND")
+        run.assert_not_called()
+
+    def test_bibtex_not_found(self):
+        tex = self._make_main()
+        with mock.patch("shutil.which", return_value=None):
+            result = invoke(self.tool, {"document": str(tex)})
+        self.assertEqual(result["error_code"], "MIKTEX_NOT_FOUND")
+
+    # --- success paths ----------------------------------------------------
+
+    def test_successful_bibtex_run(self):
+        tex = self._make_main()
+        captured = {}
+
+        def fake_run(command, **kwargs):
+            captured["command"] = command
+            captured["cwd"] = kwargs.get("cwd")
+            (Path(kwargs["cwd"]) / (command[-1] + ".bbl")).write_text(
+                "\\begin{thebibliography}{1}", encoding="utf-8"
+            )
+            return completed(0, stdout="This is BibTeX, Version 0.99e")
+
+        with mock.patch("shutil.which", return_value="/fake/bibtex"), \
+                mock.patch.object(bibtex_mod.subprocess, "run", side_effect=fake_run):
+            result = invoke(self.tool, {"document": str(tex)})
+
+        self.assertTrue(result["success"])
+        self.assertEqual(result["bbl_path"], str(tex.with_suffix(".bbl")))
+        self.assertEqual(result["document"], str(tex))
+        self.assertIn("BibTeX", result["output"])
+        # BibTeX takes the job name, not the .tex path, and takes no pdflatex flags.
+        self.assertEqual(captured["command"], ["/fake/bibtex", "main"])
+        self.assertEqual(captured["cwd"], str(tex.parent))
+        self.assertNotIn("--halt-on-error", captured["command"])
+        self.assertNotIn("--interaction=nonstopmode", captured["command"])
+
+    def test_falls_back_to_miktex_bibtex(self):
+        tex = self._make_main()
+
+        def fake_which(name):
+            return "/fake/miktex-bibtex" if name == "miktex-bibtex" else None
+
+        def fake_run(command, **kwargs):
+            (Path(kwargs["cwd"]) / (command[-1] + ".bbl")).write_text("x", encoding="utf-8")
+            return completed(0)
+
+        with mock.patch("shutil.which", side_effect=fake_which), \
+                mock.patch.object(bibtex_mod.subprocess, "run", side_effect=fake_run):
+            result = invoke(self.tool, {"document": str(tex)})
+
+        self.assertTrue(result["success"])
+
+    def test_relative_document_path_is_resolved(self):
+        tex = self._make_main()
+        original_cwd = Path.cwd()
+        try:
+            import os
+
+            os.chdir(self.tmp)
+            with mock.patch("shutil.which", return_value="/fake/bibtex"), \
+                    mock.patch.object(
+                        bibtex_mod.subprocess, "run", side_effect=write_bbl_and_succeed
+                    ):
+                result = invoke(self.tool, {"document": "main.tex"})
+        finally:
+            os.chdir(original_cwd)
+        self.assertTrue(result["success"])
+        self.assertEqual(result["document"], str(tex.resolve()))
+
+    # --- failure paths ----------------------------------------------------
+
+    def test_nonzero_returncode_is_failure(self):
+        tex = self._make_main()
+        with mock.patch("shutil.which", return_value="/fake/bibtex"), \
+                mock.patch.object(
+                    bibtex_mod.subprocess,
+                    "run",
+                    return_value=completed(2, stdout="I couldn't open database file refs.bib"),
+                ):
+            result = invoke(self.tool, {"document": str(tex)})
+        self.assertFalse(result["success"])
+        self.assertEqual(result["error_code"], "COMPILATION_FAILED")
+        self.assertIn("couldn't open database", result["error"])
+        self.assertIsNone(result["bbl_path"])
+
+    def test_success_code_without_bbl_is_failure(self):
+        tex = self._make_main()
+        with mock.patch("shutil.which", return_value="/fake/bibtex"), \
+                mock.patch.object(bibtex_mod.subprocess, "run", return_value=completed(0)):
+            result = invoke(self.tool, {"document": str(tex)})
+        self.assertFalse(result["success"])
+        self.assertEqual(result["error_code"], "COMPILATION_FAILED")
+
+    def test_timeout(self):
+        tex = self._make_main()
+        with mock.patch("shutil.which", return_value="/fake/bibtex"), \
+                mock.patch.object(
+                    bibtex_mod.subprocess,
+                    "run",
+                    side_effect=subprocess.TimeoutExpired(cmd="bibtex", timeout=300),
+                ):
+            result = invoke(self.tool, {"document": str(tex)})
+        self.assertEqual(result["error_code"], "COMPILATION_TIMEOUT")
+
+    def test_oserror(self):
+        tex = self._make_main()
+        with mock.patch("shutil.which", return_value="/fake/bibtex"), \
+                mock.patch.object(bibtex_mod.subprocess, "run", side_effect=OSError("boom")):
+            result = invoke(self.tool, {"document": str(tex)})
+        self.assertEqual(result["error_code"], "BIBTEX_EXECUTION_FAILED")
+        self.assertIn("boom", result["error"])
+
+    def test_stream_yields_single_result(self):
+        tex = self._make_main()
+
+        async def collect():
+            with mock.patch("shutil.which", return_value="/fake/bibtex"), \
+                    mock.patch.object(
+                        bibtex_mod.subprocess, "run", side_effect=write_bbl_and_succeed
+                    ):
+                return [chunk async for chunk in self.tool.stream({"document": str(tex)})]
+
+        chunks = asyncio.run(collect())
+        self.assertEqual(len(chunks), 1)
+        self.assertTrue(chunks[0]["success"])
 
 
 if __name__ == "__main__":

@@ -35,7 +35,7 @@ If MiKTeX is not installed, both tools fail gracefully with a
 workswarm-latex-plugin/
 ├── README.md                 # this file
 ├── tests/
-│   └── test_latex_tools.py   # unit tests for both tools
+│   └── test_latex_tools.py   # unit tests for all three tools
 └── latex/                    # the plugin package
     ├── manifest.json         # WorkSwarm plugin manifest
     ├── README.md             # plugin documentation
@@ -44,13 +44,14 @@ workswarm-latex-plugin/
     │       └── SKILL.md      # agent workflow for producing documents
     └── tools/
         ├── latex_compile_tool.py        # .tex -> .pdf
+        ├── bibtex_compile_tool.py       # .aux -> .bbl bibliography
         └── latex_list_packages_tool.py  # list installed MiKTeX packages
 ```
 
 ## Tools
 
-Both tools are async `openjiuwen` `Tool` subclasses. Each exposes `invoke()` and
-`stream()`.
+All three tools are async `openjiuwen` `Tool` subclasses. Each exposes
+`invoke()` and `stream()`.
 
 ### `latex_compile`
 
@@ -65,6 +66,20 @@ Returns `{"success": true, "pdf_path": ..., "document": ..., "output": ...}` on
 success, or `{"success": false, "error_code": ..., "error": ...}` on failure.
 Error codes: `INVALID_DOCUMENT`, `DOCUMENT_NOT_FOUND`, `MIKTEX_NOT_FOUND`,
 `COMPILATION_TIMEOUT`, `MIKTEX_EXECUTION_FAILED`, `COMPILATION_FAILED`.
+
+### `bibtex_compile`
+
+Run BibTeX for a document to build its `.bbl` bibliography.
+
+| Input | Type | Required | Description |
+| --- | --- | --- | --- |
+| `document` | string | yes | Path to the main `.tex` file (the one that declares `\bibliography{...}`). Its `.aux` file, written by a previous `latex_compile` run, must already exist. |
+
+Returns `{"success": true, "bbl_path": ..., "document": ..., "output": ...}`
+on success, or `{"success": false, "error_code": ..., "error": ...}` on
+failure. Error codes: `INVALID_DOCUMENT`, `DOCUMENT_NOT_FOUND`, `AUX_NOT_FOUND`,
+`MIKTEX_NOT_FOUND`, `COMPILATION_TIMEOUT`, `BIBTEX_EXECUTION_FAILED`,
+`COMPILATION_FAILED`.
 
 ### `latex_list_packages`
 

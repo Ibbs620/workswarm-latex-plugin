@@ -49,7 +49,7 @@
   ],
   "skills": [
     {
-      "dir": "./skills/latex-document-generator ",
+      "dir": "./skills/latex-document-generator",
       "mode": "all"
     }
   ],
@@ -76,6 +76,18 @@
       "display_description": {
         "en": "List the LaTeX packages installed in the local MiKTeX distribution.",
         "zh": "列出本地 MiKTeX 发行版中已安装的 LaTeX 包。"
+      }
+    },
+    {
+      "file": "tools/bibtex_compile_tool.py",
+      "class": "BibtexCompileTool",
+      "display_name": {
+        "en": "Compile Bibtex",
+        "zh": "编译 Bibtex"
+      },
+      "display_description": {
+        "en": "Run BibTeX on the main .tex document to build its .bbl bibliography; run latex_compile first.",
+        "zh": "对主 .tex 文档运行 BibTeX 生成 .bbl 参考文献；需先运行 latex_compile。"
       }
     }
   ]

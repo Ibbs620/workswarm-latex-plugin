@@ -16,6 +16,12 @@ in this order, and only skip a step when the request clearly does not need it.
 6. Compile to PDF with `latex_compile`.
 7. Verify the output and report the paths.
 
+The plugin provides three tools: `latex_compile` compiles a `.tex` document
+to PDF, `bibtex_compile` runs BibTeX to build a document's `.bbl`
+bibliography, and `latex_list_packages` lists the packages available in the
+local MiKTeX installation. Figures and charts are produced with your own
+plotting/shell tools (step 5).
+
 Do not claim the document is finished until `latex_compile` reports
 `success: true` and you have confirmed the returned `pdf_path` exists.
 
@@ -154,22 +160,25 @@ Use BibTeX when the document cites sources.
    `\citep`/`\citet` when `natbib` is loaded). Never invent a key or a
    source.
 
-4. Build the bibliography. `latex_compile` runs `pdflatex` only, so BibTeX
-   must be run between compiles using your shell/command tool, in the
-   directory that contains the `.bib` file:
+4. Build the bibliography with the `bibtex_compile` tool. `latex_compile`
+   runs `pdflatex` only, so BibTeX has to run between compiles:
 
    ```text
-   latex_compile(main.tex)          # pass 1: writes \jobname.aux
-   bibtex main                      # reads main.aux, writes main.bbl
-   latex_compile(main.tex)          # pass 2: includes the bibliography
-   latex_compile(main.tex)          # pass 3: resolves citations/cross-refs
+   latex_compile(main.tex)                  # pass 1: writes main.aux
+   bibtex_compile(document=main.tex)        # reads main.aux, writes main.bbl
+   latex_compile(main.tex)                  # pass 2: includes the bibliography
+   latex_compile(main.tex)                  # pass 3: resolves citations/cross-refs
    ```
 
-   `bibtex main` uses the job name, i.e. the main `.tex` filename without
-   its extension.
+   Pass `bibtex_compile` the **main `.tex` file** (the one that declares
+   `\bibliography{...}`), not the `.bib` file. It runs `bibtex` on the
+   document's job name and returns `bbl_path`, the generated `.bbl`. It must
+   run after the first `latex_compile`, which writes the `.aux` file BibTeX
+   reads. If the `.aux` is missing it returns `AUX_NOT_FOUND`; if `bibtex`
+   is not installed it returns `MIKTEX_NOT_FOUND`.
 
-5. If BibTeX is not available in the environment, fall back to a
-   self-contained bibliography that needs no extra pass:
+5. If BibTeX is unavailable (`bibtex_compile` returns `MIKTEX_NOT_FOUND`),
+   fall back to a self-contained bibliography that needs no extra pass:
 
    ```latex
    \begin{thebibliography}{9}
@@ -260,6 +269,8 @@ Before finishing:
 
 - Confirm `latex_compile` returned `success: true` and the `pdf_path` file
   exists; open it if you can.
+- If the document cites sources, confirm `bibtex_compile` returned
+  `success: true` and the returned `bbl_path` file exists.
 - Confirm no unresolved placeholders, `??` references, or `[?]` citations
   remain in the output.
 - Confirm every `\cite` key exists in `refs.bib` and every `\ref` has a
