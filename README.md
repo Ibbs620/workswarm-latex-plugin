@@ -1,6 +1,6 @@
 # workswarm-latex-plugin
 
-A [WorkSwarm](https://github.com/) plugin that gives agents the ability to
+A [WorkSwarm](https://openjiuwen.com/en/workswarm) plugin that gives agents the ability to
 author LaTeX documents and compile them to PDF. It bundles a skill that guides
 document generation and two tools backed by a local
 [MiKTeX](https://miktex.org/download) installation.
